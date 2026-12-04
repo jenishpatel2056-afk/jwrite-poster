@@ -1,0 +1,40 @@
+name: Post to Instagram
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      force_now:
+        description: "Test: post the next pending post right now (true/false)"
+        default: "false"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: poster
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Post due items
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+          FORCE_NOW: ${{ github.event.inputs.force_now }}
+        run: python poster.py
+      - name: Save state
+        if: always()
+        run: |
+          git config user.name "poster-bot"
+          git config user.email "poster-bot@users.noreply.github.com"
+          git add state.json
+          git diff --cached --quiet || (git commit -m "update state" && git push)
