@@ -11,7 +11,8 @@ import requests
 
 GRAPH = "https://graph.facebook.com/v21.0"
 TZ = ZoneInfo(os.environ.get("POST_TZ", "Asia/Kolkata"))
-LATE = int(os.environ.get("LATE_MINUTES", "180"))      # skip posts later than this
+LATE = int(os.environ.get("LATE_MINUTES", "480"))       # skip posts later than this (8 hours)
+GAP = int(os.environ.get("MIN_GAP_MINUTES", "90"))      # wait this long between catch-up posts
 TOKEN = os.environ.get("IG_TOKEN", "").strip()
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 BRANCH = os.environ.get("BRANCH", "main")
@@ -80,6 +81,16 @@ def read_rows():
     return rows
 
 
+def last_post_time(state):
+    times = []
+    for v in state["posted"].values():
+        try:
+            times.append(dt.datetime.strptime(v["at"], "%Y-%m-%d %H:%M").replace(tzinfo=TZ))
+        except Exception:
+            pass
+    return max(times) if times else None
+
+
 def image_url(name):
     for path in (name, f"images/{name}"):
         if os.path.exists(path):
@@ -131,6 +142,14 @@ def main():
 
     if not todo:
         print("Nothing due right now."); return 0
+
+    if not FORCE:
+        # catch-up mode: at most one post per run, and keep a gap so late posts don't arrive in a burst
+        last = last_post_time(state)
+        if last and (now - last).total_seconds() < GAP * 60:
+            print(f"{len(todo)} post(s) due, waiting for the {GAP}-minute gap since the last post.")
+            return 0
+        todo = todo[:1]
 
     ig_id, user, token = credentials()
     print(f"Connected to @{user}")
