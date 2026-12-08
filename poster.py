@@ -11,8 +11,10 @@ import requests
 
 GRAPH = "https://graph.facebook.com/v21.0"
 TZ = ZoneInfo(os.environ.get("POST_TZ", "Asia/Kolkata"))
-LATE = int(os.environ.get("LATE_MINUTES", "480"))       # skip posts later than this (8 hours)
+LATE = int(os.environ.get("LATE_MINUTES", "10080"))     # never skip a post unless it is over 7 days late
 GAP = int(os.environ.get("MIN_GAP_MINUTES", "90"))      # wait this long between catch-up posts
+QUIET_START = int(os.environ.get("QUIET_START_HOUR", "0"))  # no late-night catch-up posts
+QUIET_END = int(os.environ.get("QUIET_END_HOUR", "7"))
 TOKEN = os.environ.get("IG_TOKEN", "").strip()
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 BRANCH = os.environ.get("BRANCH", "main")
@@ -142,6 +144,10 @@ def main():
 
     if not todo:
         print("Nothing due right now."); return 0
+
+    if not FORCE and QUIET_START <= now.hour < QUIET_END:
+        print(f"{len(todo)} post(s) due, but it is quiet hours ({QUIET_START}:00-{QUIET_END}:00). Posting after {QUIET_END}:00.")
+        return 0
 
     if not FORCE:
         # catch-up mode: at most one post per run, and keep a gap so late posts don't arrive in a burst
